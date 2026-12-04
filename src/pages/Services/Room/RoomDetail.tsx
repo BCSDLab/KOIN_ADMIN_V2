@@ -1,4 +1,3 @@
-import React from 'react';
 import { useParams } from 'react-router-dom';
 import CustomForm from 'components/common/CustomForm';
 import { DeleteOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
@@ -6,6 +5,7 @@ import { Divider } from 'antd';
 import DetailHeading from 'components/common/DetailHeading';
 import { useQuery } from '@tanstack/react-query';
 import roomQueries from 'queryFactory/roomQueries';
+import type { RoomFormValues } from 'model/room.model';
 import useRoomMutation from './useRoomMutation';
 import DetailForm from './components/DetailForm';
 import * as S from './RoomDetail.style';
@@ -19,9 +19,9 @@ export default function RoomDetail() {
     deleteRoomMutation,
     undeleteRoomMutation,
   } = useRoomMutation();
-  const [form] = CustomForm.useForm();
+  const [form] = CustomForm.useForm<RoomFormValues>();
 
-  const updateRoom = (values: any) => {
+  const updateRoom = (values: RoomFormValues) => {
     updateRoomMutation.mutate({ id: roomId, ...values });
   };
 

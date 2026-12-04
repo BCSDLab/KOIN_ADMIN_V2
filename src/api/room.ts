@@ -1,7 +1,7 @@
 import type {
-  RoomParams,
-  RoomResponse, RoomsResponse,
+  RoomFormValues, RoomParams, RoomResponse, RoomsResponse,
 } from 'model/room.model';
+import emptyToNull from 'utils/ts/emptyToNull';
 import accessClient from './index';
 
 export const getRoomList = async (params: RoomParams):
@@ -15,16 +15,28 @@ export const getRoom = async (id: number): Promise<RoomResponse> => {
   return res.data;
 };
 
-export const addRoom = async (body: Partial<RoomResponse>): Promise<RoomResponse> => {
-  const res = await accessClient.post<RoomResponse>('admin/lands', body);
+const toRoomRequest = (values: RoomFormValues) => emptyToNull({
+  name: values.name,
+  address: values.address,
+  latitude: values.latitude,
+  longitude: values.longitude,
+  is_monthly_available: values.is_monthly_available,
+  is_charter_available: values.is_charter_available,
+  room_type: values.room_type ?? null,
+  size: values.size ?? null,
+  phone: values.phone?.trim() ?? null,
+  image_urls: values.image_urls ?? [],
+});
+
+export const addRoom = async (values: RoomFormValues): Promise<RoomResponse> => {
+  const res = await accessClient.post<RoomResponse>('admin/lands', toRoomRequest(values));
   return res.data;
 };
 
 export const updateRoom = async (
-  payload: Pick<RoomResponse, 'id'> & Partial<RoomResponse>,
+  { id, ...values }: RoomFormValues & { id: number },
 ): Promise<void> => {
-  const { id, ...body } = payload;
-  await accessClient.put<void>(`admin/lands/${id}`, body);
+  await accessClient.put<void>(`admin/lands/${id}`, toRoomRequest(values));
 };
 
 export const deleteRoom = async (

@@ -1,5 +1,4 @@
 import { message } from 'antd';
-import type { RoomResponse } from 'model/room.model';
 import { useNavigate } from 'react-router-dom';
 import {
   addRoom, updateRoom, deleteRoom, undeleteRoom,
@@ -12,7 +11,7 @@ export default function useRoomMutation() {
   const navigate = useNavigate();
 
   const addRoomMutation = useMutation({
-    mutationFn: (body: Partial<RoomResponse>) => addRoom(body),
+    mutationFn: addRoom,
     onSuccess: () => {
       message.success('방이 추가되었습니다.');
       queryClient.invalidateQueries({ queryKey: roomQueries.allKeys() });
@@ -23,7 +22,7 @@ export default function useRoomMutation() {
   });
 
   const updateRoomMutation = useMutation({
-    mutationFn: (payload: Pick<RoomResponse, 'id'> & Partial<RoomResponse>) => updateRoom(payload),
+    mutationFn: updateRoom,
     onSuccess: () => {
       message.success('정보 수정이 완료되었습니다.');
       queryClient.invalidateQueries({ queryKey: roomQueries.allKeys() });

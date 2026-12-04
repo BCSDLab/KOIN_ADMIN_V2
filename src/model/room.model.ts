@@ -53,9 +53,13 @@ export interface RoomFormValues {
 export interface RoomTableHead {
   id: number;
   name: string;
-  room_type: string;
-  monthly_fee: number | string;
-  charter_fee: number | null;
+  room_type: string | null;
+  monthly_fee: string | null;
+  charter_fee: string | null;
+  is_deleted: boolean;
+  address: string | null;
+  phone: string | null;
+  updated_at: string;
 }
 
 export interface RoomsResponse extends ListPagination {

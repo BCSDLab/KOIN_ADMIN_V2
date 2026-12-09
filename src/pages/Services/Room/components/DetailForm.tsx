@@ -3,7 +3,7 @@ import { Divider, FormInstance } from 'antd';
 import * as S from 'styles/Detail.style';
 
 export default function DetailForm({ form }: { form: FormInstance }) {
-  const { required, max } = CustomForm.validateUtils();
+  const { required, max, pattern } = CustomForm.validateUtils();
 
   return (
     <>
@@ -45,7 +45,14 @@ export default function DetailForm({ form }: { form: FormInstance }) {
           ]}
         />
       </CustomForm.GridRow>
-      <CustomForm.Input label="전화번호" name="phone" />
+      <CustomForm.Input
+        label="전화번호"
+        name="phone"
+        rules={[{
+          ...pattern(/^[0-9]{3}-[0-9]{3,4}-[0-9]{4}$/, '전화번호 형식을 맞춰주세요'),
+          transform: (phone?: string | null) => phone?.trim(),
+        }]}
+      />
       <CustomForm.Input
         label="주소"
         name="address"

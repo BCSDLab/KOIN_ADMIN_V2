@@ -1,16 +1,15 @@
-/* eslint-disable no-restricted-imports */
 import { UploadOutlined } from '@ant-design/icons';
 import CustomForm from 'components/common/CustomForm';
-import type { RoomResponse } from 'model/room.model';
+import type { RoomFormValues } from 'model/room.model';
 import * as S from 'styles/List.style';
+import useRoomMutation from 'pages/Services/Room/useRoomMutation';
 import DetailForm from './DetailForm';
-import useRoomMutation from '../useRoomMutation';
 
 export default function AddRoomModal({ onCancel }: { onCancel: () => void }) {
-  const [form] = CustomForm.useForm();
+  const [form] = CustomForm.useForm<RoomFormValues>();
   const { addRoomMutation } = useRoomMutation();
 
-  const createRoom = (values: Partial<RoomResponse>) => {
+  const createRoom = (values: RoomFormValues) => {
     addRoomMutation.mutate(values, {
       onSuccess: () => {
         onCancel();
@@ -23,6 +22,7 @@ export default function AddRoomModal({ onCancel }: { onCancel: () => void }) {
     <CustomForm
       onFinish={createRoom}
       form={form}
+      initialValues={{ is_monthly_available: false, is_charter_available: false }}
     >
       <S.DetailFormWrap>
         <DetailForm form={form} />

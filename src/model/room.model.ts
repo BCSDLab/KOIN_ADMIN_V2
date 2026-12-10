@@ -1,15 +1,17 @@
 import { ListPagination } from './common.model';
 
 export interface RoomResponse {
-  address: string;
+  address: string | null;
   charter_fee: string;
   deposit: string;
   description: string;
   floor: number;
   id: number;
   image_urls: string[];
-  latitude: number;
-  longitude: number;
+  is_monthly_available: boolean;
+  is_charter_available: boolean;
+  latitude: number | null;
+  longitude: number | null;
   management_fee: string;
   monthly_fee: string;
   name: string;
@@ -29,18 +31,35 @@ export interface RoomResponse {
   opt_veranda: boolean;
   opt_washer: boolean;
   opt_water_purifier: boolean;
-  phone: string | number;
-  room_type: string;
-  size: number;
+  phone: string | null;
+  room_type: string | null;
+  size: number | null;
   is_deleted: boolean;
+}
+
+export interface RoomFormValues {
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  is_monthly_available: boolean;
+  is_charter_available: boolean;
+  room_type?: string | null;
+  size?: number | null;
+  phone?: string | null;
+  image_urls?: string[];
 }
 
 export interface RoomTableHead {
   id: number;
   name: string;
-  room_type: string;
-  monthly_fee: number | string;
-  charter_fee: number | null;
+  room_type: string | null;
+  monthly_fee: string | null;
+  charter_fee: string | null;
+  is_deleted: boolean;
+  address: string | null;
+  phone: string | null;
+  updated_at: string;
 }
 
 export interface RoomsResponse extends ListPagination {

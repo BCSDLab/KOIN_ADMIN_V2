@@ -5,8 +5,18 @@ import useBooleanState from 'utils/hooks/useBoolean';
 import { Switch } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import roomQueries from 'queryFactory/roomQueries';
+import type { RoomTableHead } from 'model/room.model';
 import * as S from './RoomList.style';
 import AddRoomModal from './components/AddRoomModal';
+
+const COLUMNS = [
+  { key: 'address', title: '주소' },
+  {
+    key: 'phone',
+    title: '연락처',
+    render: (phone: RoomTableHead['phone']) => phone || '-',
+  },
+];
 
 function RoomList() {
   const [page, setPage] = useState(1);
@@ -46,7 +56,9 @@ function RoomList() {
             onChange: setPage,
             total: roomRes.totalPage,
           }}
-          columnSize={[10, 20, 15, 35, 10]}
+          columnSize={[8, 18, 10, 10, 28, 14, 12]}
+          hiddenColumns={['monthly_fee', 'charter_fee']}
+          columns={COLUMNS}
         />
       )}
     </S.Container>

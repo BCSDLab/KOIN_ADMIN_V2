@@ -20,3 +20,9 @@ Backoffice for [KOIN_WEB](https://koreatech.in/) and [BCSD Lab](https://bcsdlab.
 - Styling Library
   - [Ant Design](https://ant.design/docs/react/introduce)
   - [Styled-Components](https://styled-components.com/docs)
+
+## Deployment
+
+The **Deploy** workflow deploys `develop` pushes to Stage and runs against `main` only when manually dispatched. Both targets use AWS Systems Manager.
+
+Before dispatching to `main`, apply [`bcsdpdevops/infra/iam`](https://github.com/BCSDLab/bcsdpdevops/tree/main/infra/iam) and configure the repository variables `PROD_DEPLOY_ROLE_ARN` (Admin production deploy role), `PROD_RELEASE_BUCKET` (KOIN releases bucket), and `PROD_INSTANCE_ID` (production SSM managed instance). Stage continues to use the existing `STAGE_*` variables.

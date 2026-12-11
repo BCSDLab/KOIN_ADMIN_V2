@@ -63,54 +63,18 @@ jobs:
       - name: Build
         run: yarn build
 
-      - name: Create deploy package
-        if: github.ref == 'refs/heads/main'
-        run: |
-          cd dist
-          tar -czf ../dist-production.tar.gz -- *
+      - name: Package Admin build
+        run: tar -czf dist-admin.tar.gz -C dist .
 
-      - name: Package Stage build
-        if: github.ref == 'refs/heads/develop'
-        run: tar -czf dist-stage.tar.gz -C dist .
-
-      - name: Upload Stage build
-        if: github.ref == 'refs/heads/develop'
+      - name: Upload Admin build
         uses: actions/upload-artifact@v4
         with:
-          name: admin-stage
-          path: dist-stage.tar.gz
+          name: admin-release
+          path: dist-admin.tar.gz
           if-no-files-found: error
           retention-days: 1
 
-      - name: Setup SSH agent
-        if: github.ref == 'refs/heads/main'
-        uses: webfactory/ssh-agent@v0.10.0
-        with:
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
-
-      - name: Add SSH known hosts
-        if: github.ref == 'refs/heads/main'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan -p "$SSH_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
-
-      - name: Deploy production
-        if: github.ref == 'refs/heads/main'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-        run: |
-          deploy_path=/usr/local/koin/web-admin-v2
-          scp -o ConnectTimeout=30 -P "$SSH_PORT" dist-production.tar.gz "$DEPLOY_USER@$DEPLOY_HOST:$deploy_path/"
-          ssh -o ConnectTimeout=30 -p "$SSH_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "tar -xzf $deploy_path/dist-production.tar.gz -C $deploy_path"
-
-  deploy-stage:
-    if: github.ref == 'refs/heads/develop'
+  deploy:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -119,9 +83,10 @@ jobs:
       id-token: write
     env:
       AWS_REGION: ap-northeast-2
-      STAGE_DEPLOY_ROLE_ARN: ${{ vars.STAGE_DEPLOY_ROLE_ARN }}
-      STAGE_RELEASE_BUCKET: ${{ vars.STAGE_RELEASE_BUCKET }}
-      STAGE_INSTANCE_ID: ${{ vars.STAGE_INSTANCE_ID }}
+      DEPLOY_TARGET: ${{ github.ref_name == 'main' && 'prod' || 'stage' }}
+      DEPLOY_ROLE_ARN: ${{ vars[format('{0}_DEPLOY_ROLE_ARN', github.ref_name == 'main' && 'PROD' || 'STAGE')] }}
+      RELEASE_BUCKET: ${{ vars[format('{0}_RELEASE_BUCKET', github.ref_name == 'main' && 'PROD' || 'STAGE')] }}
+      INSTANCE_ID: ${{ vars[format('{0}_INSTANCE_ID', github.ref_name == 'main' && 'PROD' || 'STAGE')] }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -129,29 +94,29 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: admin-stage
+          name: admin-release
 
-      - name: Check Stage deployment configuration
+      - name: Check deployment configuration
         run: |
-          : "${STAGE_DEPLOY_ROLE_ARN:?Missing repository variable STAGE_DEPLOY_ROLE_ARN}"
-          : "${STAGE_RELEASE_BUCKET:?Missing repository variable STAGE_RELEASE_BUCKET}"
-          : "${STAGE_INSTANCE_ID:?Missing repository variable STAGE_INSTANCE_ID}"
+          : "${DEPLOY_ROLE_ARN:?Set ${DEPLOY_TARGET^^}_DEPLOY_ROLE_ARN in repository variables}"
+          : "${RELEASE_BUCKET:?Set ${DEPLOY_TARGET^^}_RELEASE_BUCKET in repository variables}"
+          : "${INSTANCE_ID:?Set ${DEPLOY_TARGET^^}_INSTANCE_ID in repository variables}"
 
-      - name: Assume Stage deployment role
+      - name: Assume deployment role
         uses: aws-actions/configure-aws-credentials@v5
         with:
-          role-to-assume: ${{ env.STAGE_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Deploy Stage through SSM
-        run: bash .github/scripts/deploy-stage.sh
+      - name: Deploy Admin through SSM
+        run: bash .github/scripts/deploy-admin.sh
 
   notify:
-    needs: [build]
+    needs: [build, deploy]
     if: always() && github.repository == 'BCSDLab/KOIN_ADMIN_V2' && github.ref == 'refs/heads/main'
     uses: BCSDLab/.github/.github/workflows/notify-deploy.yml@v1
     with:
       track: frontend
       slack-endpoint: frontend
-      status: ${{ needs.build.result }}
+      status: ${{ needs.deploy.result == 'skipped' && needs.build.result || needs.deploy.result }}
       environment: Production

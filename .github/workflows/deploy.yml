@@ -5,22 +5,17 @@ on:
     branches:
       - develop
   workflow_dispatch:
-    inputs:
-      branch:
-        description: "Deploy branch"
-        required: true
-        default: "develop"
-        type: choice
-        options:
-          - develop
-          - main
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
-  cancel-in-progress: ${{ github.ref_name != 'main' }}
+  cancel-in-progress: false
 
 jobs:
   lint:
+    if: github.repository == 'BCSDLab/KOIN_ADMIN_V2' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
 
     steps:
@@ -38,7 +33,7 @@ jobs:
       - name: Run lint
         run: yarn lint
 
-  build-and-deploy:
+  build:
     needs: [lint]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -52,16 +47,6 @@ jobs:
         uses: BCSDLab/.github/.github/actions/setup-node@v1
         with:
           cache: "yarn"
-
-      - name: Set deploy config
-        run: |
-          if [ "${{ github.ref_name }}" = "main" ]; then
-            echo "ARCHIVE_NAME=dist-production.tar.gz" >> $GITHUB_ENV
-            echo "DEPLOY_PATH=/usr/local/koin/web-admin-v2" >> $GITHUB_ENV
-          else
-            echo "ARCHIVE_NAME=dist-stage.tar.gz" >> $GITHUB_ENV
-            echo "DEPLOY_PATH=/usr/local/koin/web-admin-v2" >> $GITHUB_ENV
-          fi
 
       - name: Create .env
         env:
@@ -79,30 +64,94 @@ jobs:
         run: yarn build
 
       - name: Create deploy package
+        if: github.ref == 'refs/heads/main'
         run: |
-          cd dist && tar -czf ../$ARCHIVE_NAME *
+          cd dist
+          tar -czf ../dist-production.tar.gz -- *
+
+      - name: Package Stage build
+        if: github.ref == 'refs/heads/develop'
+        run: tar -czf dist-stage.tar.gz -C dist .
+
+      - name: Upload Stage build
+        if: github.ref == 'refs/heads/develop'
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-stage
+          path: dist-stage.tar.gz
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Setup SSH agent
+        if: github.ref == 'refs/heads/main'
         uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
       - name: Add SSH known hosts
+        if: github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -p ${{ secrets.SSH_PORT }} ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+          ssh-keyscan -p "$SSH_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
 
-      - name: Deploy
+      - name: Deploy production
+        if: github.ref == 'refs/heads/main'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
         run: |
-          scp -o ConnectTimeout=30 -P ${{ secrets.SSH_PORT }} $ARCHIVE_NAME ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ env.DEPLOY_PATH }}/
-          ssh -o ConnectTimeout=30 -p ${{ secrets.SSH_PORT }} ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} "tar -xvzf ${{ env.DEPLOY_PATH }}/$ARCHIVE_NAME -C ${{ env.DEPLOY_PATH }}"
+          deploy_path=/usr/local/koin/web-admin-v2
+          scp -o ConnectTimeout=30 -P "$SSH_PORT" dist-production.tar.gz "$DEPLOY_USER@$DEPLOY_HOST:$deploy_path/"
+          ssh -o ConnectTimeout=30 -p "$SSH_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "tar -xzf $deploy_path/dist-production.tar.gz -C $deploy_path"
+
+  deploy-stage:
+    if: github.ref == 'refs/heads/develop'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-northeast-2
+      STAGE_DEPLOY_ROLE_ARN: ${{ vars.STAGE_DEPLOY_ROLE_ARN }}
+      STAGE_RELEASE_BUCKET: ${{ vars.STAGE_RELEASE_BUCKET }}
+      STAGE_INSTANCE_ID: ${{ vars.STAGE_INSTANCE_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: admin-stage
+
+      - name: Check Stage deployment configuration
+        run: |
+          : "${STAGE_DEPLOY_ROLE_ARN:?Missing repository variable STAGE_DEPLOY_ROLE_ARN}"
+          : "${STAGE_RELEASE_BUCKET:?Missing repository variable STAGE_RELEASE_BUCKET}"
+          : "${STAGE_INSTANCE_ID:?Missing repository variable STAGE_INSTANCE_ID}"
+
+      - name: Assume Stage deployment role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ env.STAGE_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy Stage through SSM
+        run: bash .github/scripts/deploy-stage.sh
 
   notify:
-    needs: [build-and-deploy]
-    if: always()
+    needs: [build]
+    if: always() && github.repository == 'BCSDLab/KOIN_ADMIN_V2' && github.ref == 'refs/heads/main'
     uses: BCSDLab/.github/.github/workflows/notify-deploy.yml@v1
     with:
       track: frontend
       slack-endpoint: frontend
-      status: ${{ needs.build-and-deploy.result }}
-      environment: ${{ github.ref_name == 'main' && 'Production' || 'Stage' }}
+      status: ${{ needs.build.result }}
+      environment: Production
